@@ -100,6 +100,8 @@ struct HomeView: View {
                 .navigationBarHidden(true)
                 .sheet(isPresented: $showingSources) {
                     SourceSettingsView(api: api)
+                } onDismiss: {
+                    Task { await store.refreshCurrent() }
                 }
             }
         }

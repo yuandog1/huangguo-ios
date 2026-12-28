@@ -55,10 +55,12 @@ struct SourceSettingsView: View {
     }
 
     private var sourceListSection: some View {
-        Section("视频源（点击切换，右滑删除自定义源）") {
+        Section {
             ForEach(Array(api.lines.enumerated()), id: \.element.id) { idx, line in
                 sourceRow(idx: idx, line: line)
             }
+        } header: {
+            Text("视频源（点击切换，右滑删除自定义源）")
         } footer: {
             Text("自定义源需指向站点根地址，App 会自动请求 /api/feed/recommend 与 /api/videos/:id/episodes/:ep/playback。")
         }

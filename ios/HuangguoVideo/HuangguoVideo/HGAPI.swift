@@ -231,15 +231,25 @@ final class HGAPI: ObservableObject {
 
     @MainActor func fetchFeed(category: String, page: Int = 1) async -> [HGVideo] {
         let path: String
-        switch category {
-        case "recommend":
-            path = "/api/feed/recommend"
-        case "rank":
-            path = "/api/ranks/hot"
-        case "newest":
-            path = "/api/videos/sort/new"
-        default:
-            path = "/api/videos/category/\(category)"
+        if category.hasPrefix("tag:") {
+            let tag = String(category.dropFirst(4))
+            let encoded = tag.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? tag
+            path = "/api/videos/tag/\(encoded)"
+        } else {
+            switch category {
+            case "recommend":
+                path = "/api/feed/recommend"
+            case "rank":
+                path = "/api/ranks/hot"
+            case "newest":
+                path = "/api/videos/sort/new"
+            case "popular":
+                path = "/api/videos/sort/popular"
+            case "watchings":
+                path = "/api/videos/sort/watchings"
+            default:
+                path = "/api/videos/category/\(category)"
+            }
         }
 
         let (obj, _) = await requestJSON(path: path)
@@ -248,10 +258,21 @@ final class HGAPI: ObservableObject {
             if category == "rank" {
                 for x in items {
                     let vid = HGAny.str(x["video_id"])
+                    guard !vid.isEmpty else { continue }
                     if let local = localVideo(id: vid) {
                         result.append(local)
                     } else {
-                        result.append(HGVideo.fromAPI(x, category: category))
+                        result.append(HGVideo(
+                            id: vid,
+                            title: HGAny.str(x["title"]),
+                            cover: HGAny.str(x["cover"]),
+                            tags: x["tags"] as? [String] ?? [],
+                            episodeCount: max(HGAny.int(x["episode_count"]), 1),
+                            hot: HGAny.int(x["metric_value"]),
+                            score: HGAny.double(x["score"]),
+                            isFinished: (x["is_finished"] as? Bool) ?? false,
+                            category: "rank"
+                        ))
                     }
                 }
             } else {
@@ -265,11 +286,61 @@ final class HGAPI: ObservableObject {
             result = localVideos(for: category)
         }
         if !result.isEmpty {
-            statusText = "在线 · \(lines[activeLineIndex].name)"
+            let idx = min(activeLineIndex, max(lines.count - 1, 0))
+            let name = lines.isEmpty ? "" : lines[idx].name
+            statusText = "在线 · \(name)"
         } else {
             statusText = "离线目录"
         }
         return result
+    }
+
+    @MainActor func searchVideos(keyword: String, page: Int) async -> (items: [HGVideo], hasMore: Bool) {
+        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return ([], false) }
+        let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? trimmed
+        let (obj, _) = await requestJSON(path: "/api/search?q=\(encoded)&page=\(page)")
+        if let data = obj?["data"] as? [String: Any] {
+            let raw = data["items"] as? [[String: Any]] ?? []
+            var result: [HGVideo] = []
+            for x in raw {
+                let v = HGVideo.fromAPI(x, category: "search")
+                if !v.id.isEmpty { result.append(v) }
+            }
+            var hasMore = false
+            if let pg = data["pagination"] as? [String: Any] {
+                let cur = HGAny.int(pg["page"])
+                let pages = HGAny.int(pg["pages"])
+                hasMore = cur < pages
+            } else {
+                hasMore = raw.count >= 20
+            }
+            if !result.isEmpty || page > 1 {
+                return (result, hasMore)
+            }
+        }
+        if page > 1 { return ([], false) }
+        // 离线兜底：按标题、标签、作者、简介本地过滤
+        let lower = trimmed.lowercased()
+        let local = catalog.videos.values.filter { v in
+            v.title.lowercased().contains(lower)
+                || v.author.lowercased().contains(lower)
+                || v.description.lowercased().contains(lower)
+                || v.tags.contains(where: { $0.lowercased().contains(lower) })
+        }.sorted { $0.hot > $1.hot }
+        return (Array(local.prefix(40)), false)
+    }
+
+    @MainActor func fetchHotKeywords() async -> [String] {
+        var words: [String] = []
+        let (obj, _) = await requestJSON(path: "/api/search/hot")
+        if let data = obj?["data"] as? [String: Any], let items = data["items"] as? [[String: Any]] {
+            for it in items {
+                let w = HGAny.str(it["word"])
+                if !w.isEmpty { words.append(w) }
+            }
+        }
+        return Array(words.prefix(12))
     }
 
     @MainActor func fetchDetail(id: String) async -> HGVideo? {

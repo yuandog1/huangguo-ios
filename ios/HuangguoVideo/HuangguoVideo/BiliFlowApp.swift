@@ -29,8 +29,8 @@ struct RootView: View {
                 } else {
                     HomeView(store: store)
                 }
-            case .short:
-                ShortVideoView(store: store)
+            case .search:
+                SearchView(store: store)
             }
         }
         .task { await store.loadAll() }

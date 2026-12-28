@@ -70,6 +70,28 @@ struct HomeView: View {
                         .padding(.bottom, 10)
                         .background(Color(.systemBackground).opacity(0.96))
 
+                        Button {
+                            store.screen = .search
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.secondary)
+                                Text("搜索短剧、标签、演员")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
+                            .background(Color(.secondarySystemBackground))
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 8)
+                        .background(Color(.systemBackground).opacity(0.96))
+
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(store.categories) { cat in
@@ -114,19 +136,9 @@ struct VideoCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             ZStack(alignment: .bottomLeading) {
-                AsyncImage(url: video.coverURL) { phase in
-                    switch phase {
-                    case .success(let img):
-                        img.resizable().scaledToFill()
-                    default:
-                        Rectangle()
-                            .fill(LinearGradient(colors: [.purple.opacity(0.25), .pink.opacity(0.2)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .overlay(Image(systemName: "film").font(.title).foregroundColor(.white.opacity(0.6)))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
+                HGCoverImage(url: video.coverURL)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
 
                 HStack(spacing: 3) {
                     Image(systemName: "play.fill").font(.system(size: 9))
@@ -150,7 +162,7 @@ struct VideoCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
             .aspectRatio(16 / 9, contentMode: .fit)
-            .cornerRadius(10)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
 
             Text(video.title)
                 .font(.system(size: 13, weight: .semibold))

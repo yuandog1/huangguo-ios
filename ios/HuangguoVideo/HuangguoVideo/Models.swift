@@ -89,8 +89,15 @@ struct HGVideo: Codable, Identifiable {
 
     var coverURL: URL? {
         guard !cover.isEmpty else { return nil }
-        if cover.hasPrefix("http") { return URL(string: cover) }
-        return URL(string: "https://pic.bnghgs.cn" + cover)
+        var s = cover.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("//") {
+            s = "https:" + s
+        } else if !s.hasPrefix("http") {
+            s = "https://pic.bnghgs.cn" + (s.hasPrefix("/") ? s : "/" + s)
+        }
+        if s.hasPrefix("http://") { s = "https://" + String(s.dropFirst(7)) }
+        if let q = s.firstIndex(of: "?") { s = String(s[..<q]) }
+        return URL(string: s)
     }
 
     var hotText: String {

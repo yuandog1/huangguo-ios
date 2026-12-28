@@ -6,7 +6,6 @@ struct DetailView: View {
     @State private var streamURL: String?
     @State private var loadingStream = true
     @State private var streamError = ""
-    @State private var dragStart: CGPoint?
     @State private var descExpanded = false
 
     let video: HGVideo
@@ -37,16 +36,10 @@ struct DetailView: View {
                             HGPlayerView(url: url, fill: false, muted: false)
                         } else {
                             ZStack {
-                                AsyncImage(url: video.coverURL) { phase in
-                                    if case .success(let img) = phase {
-                                        img.resizable().scaledToFill()
-                                    } else {
-                                        Color.black
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .clipped()
-                                .blur(radius: 3)
+                                HGCoverImage(url: video.coverURL)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .clipped()
+                                    .blur(radius: 3)
                                 if loadingStream {
                                     ProgressView("正在获取播放地址…")
                                         .foregroundColor(.white)
@@ -73,23 +66,6 @@ struct DetailView: View {
                     }
                     .frame(height: 230)
                     .background(Color.black)
-
-                    // 左滑提示
-                    Button {
-                        store.enterShortMode()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "hand.draw")
-                            Text("播放后左滑，进入沉浸式短视频模式（上下滑动切换）")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                        }
-                        .font(.system(size: 12))
-                        .foregroundColor(.pink)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(Color(.systemBackground))
-                    }
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text(video.title)
@@ -201,20 +177,6 @@ struct DetailView: View {
                     }
                 }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 30)
-                    .onChanged { value in
-                        if dragStart == nil { dragStart = value.startLocation }
-                    }
-                    .onEnded { value in
-                        defer { dragStart = nil }
-                        let dx = value.location.x - value.startLocation.x
-                        let dy = value.location.y - value.startLocation.y
-                        if dx < -60 && abs(dx) > abs(dy) * 1.4 {
-                            store.enterShortMode()
-                        }
-                    }
-            )
 
             // 悬浮返回栏
             HStack(spacing: 10) {
@@ -229,21 +191,6 @@ struct DetailView: View {
                         .clipShape(Circle())
                 }
                 Spacer()
-                Button {
-                    store.enterShortMode()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "rectangle.portrait.and.arrow.right")
-                            .font(.system(size: 12))
-                        Text("短视频")
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 7)
-                    .background(Color.black.opacity(0.5))
-                    .clipShape(Capsule())
-                }
             }
             .padding(.horizontal, 12)
             .padding(.top, geo.safeAreaInsets.top + 8)

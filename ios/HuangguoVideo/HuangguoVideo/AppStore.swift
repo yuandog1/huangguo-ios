@@ -3,11 +3,13 @@ import Foundation
 final class AppStore: ObservableObject {
     enum Screen: Equatable {
         case home
+        case profile
         case detail
         case search
     }
 
     @Published var screen: Screen = .home
+    @Published var detailBackScreen: Screen = .home
     @Published var selectedCategory: String = "recommend"
     @Published var feeds: [String: [HGVideo]] = [:]
     @Published var currentVideo: HGVideo?
@@ -88,7 +90,8 @@ final class AppStore: ObservableObject {
         await loadFeed(selectedCategory)
     }
 
-    @MainActor func openDetail(_ video: HGVideo, ep: Int = 1) {
+    @MainActor func openDetail(_ video: HGVideo, ep: Int = 1, from: Screen = .home) {
+        detailBackScreen = from
         currentVideo = video
         currentEp = ep
         screen = .detail

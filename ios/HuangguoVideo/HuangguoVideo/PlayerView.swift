@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import AVFoundation
 
 struct HGPlayerView: UIViewControllerRepresentable {
     let url: String?
@@ -35,13 +36,27 @@ struct HGPlayerView: UIViewControllerRepresentable {
 
     final class Coordinator {
         var currentURL: String?
+        // 离线播放时持有 AVAssetResourceLoader 的代理，避免被提前释放
+        var offlineLoader: HGOfflineResourceLoader?
+
         func attach(url: String?, to vc: AVPlayerViewController, muted: Bool, autoPlay: Bool) {
             currentURL = url
             vc.player?.pause()
             vc.player = nil
+            offlineLoader = nil
             guard let s = url, let u = URL(string: s) else { return }
             HGAudio.configure()
-            let player = AVPlayer(url: u)
+
+            let player: AVPlayer
+            if HGOfflineResourceLoader.isOfflineURL(u), let taskID = HGOfflineResourceLoader.taskID(from: u) {
+                let loader = HGOfflineResourceLoader(taskID: taskID)
+                let asset = AVURLAsset(url: u)
+                asset.resourceLoader.setDelegate(loader, queue: loader.queue)
+                offlineLoader = loader
+                player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+            } else {
+                player = AVPlayer(url: u)
+            }
             player.isMuted = muted
             player.volume = 1.0
             player.appliesMediaSelectionCriteriaAutomatically = true

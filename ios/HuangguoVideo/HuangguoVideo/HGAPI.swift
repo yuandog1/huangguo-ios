@@ -34,6 +34,14 @@ final class HGAPI: ObservableObject {
 
     var hasCustomLines: Bool { !customLines.isEmpty }
 
+    /// 当前生效线路的 Referer，下载分片与封面时一并携带。
+    var activeReferer: String {
+        let list = lines
+        guard !list.isEmpty else { return "https://91e8b.ynnaguvm.cc/" }
+        let idx = min(max(activeLineIndex, 0), list.count - 1)
+        return list[idx].url + "/"
+    }
+
     var lines: [HGLine] {
         let custom = customLines
         if !custom.isEmpty { return custom }

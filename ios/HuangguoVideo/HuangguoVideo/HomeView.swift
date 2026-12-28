@@ -25,7 +25,7 @@ struct HomeView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.top, 12)
-                        .padding(.bottom, 24 + geo.safeAreaInsets.bottom)
+                        .padding(.bottom, 92 + geo.safeAreaInsets.bottom)
                     }
                     .refreshable { await store.refreshCurrent() }
 

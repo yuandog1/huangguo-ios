@@ -187,7 +187,7 @@ struct SearchView: View {
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(store.searchResults) { v in
                         VideoCard(video: v)
-                            .onTapGesture { store.openDetail(v) }
+                            .onTapGesture { store.openDetail(v, from: .search) }
                     }
                 }
                 .padding(.horizontal, 12)

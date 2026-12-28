@@ -3,6 +3,7 @@ import SwiftUI
 struct DetailView: View {
     @ObservedObject var store: AppStore
     @ObservedObject var api = HGAPI.shared
+    @ObservedObject var downloads = DownloadManager.shared
     @State private var streamURL: String?
     @State private var loadingStream = true
     @State private var streamError = ""
@@ -111,6 +112,13 @@ struct DetailView: View {
                     .padding(.vertical, 12)
                     .background(Color(.systemBackground))
 
+                    // 缓存当前集
+                    downloadCard
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(Color(.systemBackground))
+                        .padding(.top, 8)
+
                     // 分集选择
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
@@ -143,6 +151,11 @@ struct DetailView: View {
                                         .background(item.ep == ep ? Color.pink : Color(.systemGray6))
                                         .foregroundColor(item.ep == ep ? .white : .primary)
                                         .cornerRadius(8)
+                                        .overlay(alignment: .topTrailing) {
+                                            episodeBadge(item.ep)
+                                                .font(.system(size: 10))
+                                                .padding(3)
+                                        }
                                 }
                             }
                         }
@@ -168,7 +181,7 @@ struct DetailView: View {
                             ], spacing: 12) {
                                 ForEach(related) { v in
                                     VideoCard(video: v)
-                                        .onTapGesture { store.openDetail(v) }
+                                        .onTapGesture { store.openDetail(v, from: store.detailBackScreen) }
                                 }
                             }
                         }
@@ -181,7 +194,7 @@ struct DetailView: View {
             // 悬浮返回栏
             HStack(spacing: 10) {
                 Button {
-                    store.screen = .home
+                    store.screen = store.detailBackScreen
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
@@ -202,10 +215,161 @@ struct DetailView: View {
         }
     }
 
+    // MARK: - 缓存 UI
+
+    private var downloadTask: HGDownloadTask? {
+        downloads.task(videoID: video.id, ep: ep)
+    }
+
+    private var downloadTint: Color {
+        guard let t = downloadTask else { return .pink }
+        switch t.status {
+        case .failed: return .red
+        case .completed: return .green
+        case .paused: return .orange
+        default: return .pink
+        }
+    }
+
+    private var downloadIcon: String {
+        guard let t = downloadTask else { return "arrow.down.circle" }
+        switch t.status {
+        case .queued: return "clock"
+        case .downloading: return "arrow.down.circle.fill"
+        case .paused: return "pause.circle.fill"
+        case .failed: return "exclamationmark.circle.fill"
+        case .completed: return "checkmark.circle.fill"
+        }
+    }
+
+    private var downloadTitle: String {
+        guard let t = downloadTask else { return "缓存本集 · 离线观看" }
+        switch t.status {
+        case .queued: return "排队等待缓存"
+        case .downloading: return "正在缓存 · \(t.percentText)"
+        case .paused: return "已暂停 · \(t.percentText)"
+        case .failed: return "缓存失败"
+        case .completed: return "已缓存 · 可离线播放"
+        }
+    }
+
+    private var downloadDetailText: String {
+        guard let t = downloadTask else { return "下载到本机，断网也能看" }
+        switch t.status {
+        case .queued:
+            if t.completedSegments > 0 {
+                return "已缓存 \(t.completedSegments)/\(t.totalSegments) 段，等待继续"
+            }
+            return "正在等待前面的任务完成"
+        case .downloading:
+            let prefix = t.stage.isEmpty ? "下载中" : t.stage
+            return "\(prefix) · \(HGFormat.bytes(t.bytesDownloaded))"
+        case .paused:
+            return "\(t.completedSegments)/\(t.totalSegments) 段 · \(HGFormat.bytes(t.bytesDownloaded))，已下载部分保留"
+        case .failed:
+            return t.errorMessage ?? "请点击重试"
+        case .completed:
+            return "\(HGFormat.bytes(t.totalBytes)) · 保存在本机，可离线播放"
+        }
+    }
+
+    private var downloadActionTitle: String {
+        guard let t = downloadTask else { return "缓存" }
+        switch t.status {
+        case .queued, .downloading: return "暂停"
+        case .paused: return "继续"
+        case .failed: return "重试"
+        case .completed: return "已缓存"
+        }
+    }
+
+    private var downloadCard: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(downloadTint.opacity(0.12))
+                    .frame(width: 36, height: 36)
+                Image(systemName: downloadIcon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(downloadTint)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(downloadTitle)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.primary)
+                if let t = downloadTask, t.status != .completed {
+                    ProgressView(value: min(max(t.progress, 0), 1))
+                        .progressViewStyle(.linear)
+                        .tint(downloadTint)
+                }
+                Text(downloadDetailText)
+                    .font(.system(size: 11))
+                    .foregroundColor(downloadTask?.status == .failed ? .red : .secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Button {
+                handleDownloadTap()
+            } label: {
+                Text(downloadActionTitle)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(downloadTask?.status == .completed ? .secondary : .white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(downloadTask?.status == .completed ? Color(.systemGray5) : downloadTint)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(downloadTask?.status == .completed)
+        }
+    }
+
+    @ViewBuilder
+    private func episodeBadge(_ episode: Int) -> some View {
+        if let t = downloads.task(videoID: video.id, ep: episode) {
+            switch t.status {
+            case .completed:
+                Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+            case .downloading, .queued:
+                Image(systemName: "arrow.down.circle.fill").foregroundColor(.pink)
+            case .paused:
+                Image(systemName: "pause.circle.fill").foregroundColor(.orange)
+            case .failed:
+                Image(systemName: "exclamationmark.circle.fill").foregroundColor(.red)
+            }
+        }
+    }
+
+    private func handleDownloadTap() {
+        guard let t = downloadTask else {
+            downloads.enqueue(video: video, ep: ep)
+            store.showToast("已加入缓存，可在「我的」查看进度")
+            return
+        }
+        switch t.status {
+        case .queued, .downloading:
+            downloads.pause(t)
+            store.showToast("已暂停缓存")
+        case .paused, .failed:
+            downloads.resume(t)
+            store.showToast("已继续缓存")
+        case .completed:
+            break
+        }
+    }
+
     private func loadStream() async {
         loadingStream = true
         streamError = ""
+        streamURL = nil
+        if let local = downloads.localPlaybackURLString(videoID: video.id, ep: ep) {
+            streamURL = local
+            loadingStream = false
+            return
+        }
         let url = await api.fetchPlayback(id: video.id, ep: ep)
+        if Task.isCancelled { return }
         streamURL = url
         loadingStream = false
         if url == nil { streamError = "请尝试切换线路或重试" }

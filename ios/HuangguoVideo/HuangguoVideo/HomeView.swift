@@ -98,10 +98,10 @@ struct HomeView: View {
                     .background(Color(.systemBackground).ignoresSafeArea(edges: .top))
                 }
                 .navigationBarHidden(true)
-                .sheet(isPresented: $showingSources) {
-                    SourceSettingsView(api: api)
-                } onDismiss: {
+                .sheet(isPresented: $showingSources, onDismiss: {
                     Task { await store.refreshCurrent() }
+                }) {
+                    SourceSettingsView(api: api)
                 }
             }
         }

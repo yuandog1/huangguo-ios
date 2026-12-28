@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       P12_BASE64: ${{ secrets.SIGNING_P12 }}
       P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
@@ -30,19 +30,39 @@ jobs:
           cd ios/HuangguoVideo
           xcodegen generate --spec project.yml
 
-      - name: Build simulator IPA (unsigned / ready for Simulator)
+      - name: Build unsigned device IPA (arm64, for LiveContainer)
+        run: |
+          xcodebuild \
+            -project ios/HuangguoVideo/HuangguoVideo.xcodeproj \
+            -scheme HuangguoVideo \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+          mkdir -p build-unsigned/Payload
+          cp -R build-device/Build/Products/Release-iphoneos/HuangguoVideo.app build-unsigned/Payload/
+          zip -qry HuangguoVideo-unsigned.ipa build-unsigned/Payload
+          file build-unsigned/Payload/HuangguoVideo.app/HuangguoVideo
+          ls -lh HuangguoVideo-unsigned.ipa
+
+      - name: Build simulator IPA (unsigned / Xcode Simulator)
         run: |
           xcodebuild \
             -project ios/HuangguoVideo/HuangguoVideo.xcodeproj \
             -scheme HuangguoVideo \
             -configuration Release \
             -sdk iphonesimulator \
-            -derivedDataPath build \
+            -derivedDataPath build-sim \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
             build
-          mkdir -p build/Payload
-          cp -R build/Build/Products/Release-iphonesimulator/HuangguoVideo.app build/Payload/
-          zip -qry HuangguoVideo-simulator.ipa build/Payload
+          mkdir -p build-sim-payload/Payload
+          cp -R build-sim/Build/Products/Release-iphonesimulator/HuangguoVideo.app build-sim-payload/Payload/
+          zip -qry HuangguoVideo-simulator.ipa build-sim-payload/Payload
           ls -lh HuangguoVideo-simulator.ipa
 
       - name: Build ad-hoc device IPA (when signing secrets are configured)
@@ -63,8 +83,8 @@ jobs:
             -scheme HuangguoVideo \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build-device \
-            -archivePath build-device/HuangguoVideo.xcarchive \
+            -derivedDataPath build-adhoc \
+            -archivePath build-adhoc/HuangguoVideo.xcarchive \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="iPhone Distribution" \
             PROVISIONING_PROFILE_SPECIFIER="" \
@@ -85,10 +105,10 @@ jobs:
           </plist>
           EOF
           xcodebuild -exportArchive \
-            -archivePath build-device/HuangguoVideo.xcarchive \
+            -archivePath build-adhoc/HuangguoVideo.xcarchive \
             -exportOptionsPlist ExportOptions.plist \
-            -exportPath build-device/export
-          cp build-device/export/*.ipa HuangguoVideo-adhoc.ipa
+            -exportPath build-adhoc/export
+          cp build-adhoc/export/*.ipa HuangguoVideo-adhoc.ipa
           ls -lh HuangguoVideo-adhoc.ipa
 
       - name: Upload IPA artifact
@@ -96,6 +116,7 @@ jobs:
         with:
           name: HuangguoVideo-IPA
           path: |
+            HuangguoVideo-unsigned.ipa
             HuangguoVideo-simulator.ipa
             HuangguoVideo-adhoc.ipa
           if-no-files-found: ignore
@@ -107,9 +128,11 @@ jobs:
           name: HuangguoVideo iOS IPA #${{ github.run_number }}
           body: |
             Automated iOS build from GitHub Actions.
-            - `HuangguoVideo-simulator.ipa` — 模拟器安装包（可直接拖入 Xcode Simulator）
+            - `HuangguoVideo-unsigned.ipa` — 未签名真机 arm64 包（LiveContainer 直接安装）
+            - `HuangguoVideo-simulator.ipa` — 模拟器包（拖入 Xcode Simulator）
             - `HuangguoVideo-adhoc.ipa` — 真机 Ad Hoc 包（配置签名 Secrets 后自动生成）
           files: |
+            HuangguoVideo-unsigned.ipa
             HuangguoVideo-simulator.ipa
             HuangguoVideo-adhoc.ipa
           fail_on_unmatched_files: false

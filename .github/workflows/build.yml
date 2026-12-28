@@ -12,7 +12,14 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+          - runner: macos-15
+          - runner: macos-latest
+    runs-on: ${{ matrix.runner }}
     env:
       P12_BASE64: ${{ secrets.SIGNING_P12 }}
       P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
@@ -114,7 +121,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HuangguoVideo-IPA
+          name: HuangguoVideo-IPA-${{ matrix.runner }}
           path: |
             HuangguoVideo-unsigned.ipa
             HuangguoVideo-simulator.ipa
@@ -124,8 +131,8 @@ jobs:
       - name: Publish IPA to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ios-build-${{ github.run_number }}
-          name: HuangguoVideo iOS IPA #${{ github.run_number }}
+          tag_name: ios-build-${{ github.run_number }}-${{ matrix.runner }}
+          name: HuangguoVideo iOS IPA #${{ github.run_number }} (${{ matrix.runner }})
           body: |
             Automated iOS build from GitHub Actions.
             - `HuangguoVideo-unsigned.ipa` — 未签名真机 arm64 包（LiveContainer 直接安装）

@@ -9,6 +9,7 @@ struct ShortVideoView: View {
     @State private var liked = false
     @State private var collected = false
     @State private var paused = false
+    @State private var muted = false
 
     var body: some View {
         GeometryReader { geo in
@@ -17,68 +18,83 @@ struct ShortVideoView: View {
 
                 if let video = store.currentVideo {
                     ZStack {
-                        if let url = streamURL {
-                            HGPlayerView(url: url, fill: true, muted: false, autoPlay: !paused, showsControls: false)
-                                .frame(width: geo.size.width, height: geo.size.height)
-                        } else {
-                            AsyncImage(url: video.coverURL) { phase in
-                                if case .success(let img) = phase {
-                                    img.resizable().scaledToFill()
-                                } else {
-                                    Color.black
-                                }
-                            }
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .clipped()
-                            .blur(radius: 4)
-                            ProgressView("正在加载播放源…")
-                                .foregroundColor(.white)
-                        }
-
-                        // 顶部渐变与返回
-                        VStack {
-                            HStack {
-                                Button {
-                                    store.screen = .detail
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "chevron.left")
-                                        Text("返回详情")
+                        // 播放器 + 点击暂停（位于所有按钮下方，不拦截按钮点击）
+                        ZStack {
+                            if let url = streamURL {
+                                HGPlayerView(url: url, fill: true, muted: muted, autoPlay: !paused, showsControls: false)
+                                    .frame(width: geo.size.width, height: geo.size.height)
+                            } else {
+                                AsyncImage(url: video.coverURL) { phase in
+                                    if case .success(let img) = phase {
+                                        img.resizable().scaledToFill()
+                                    } else {
+                                        Color.black
                                     }
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Color.black.opacity(0.45))
-                                    .clipShape(Capsule())
                                 }
-                                Spacer()
-                                Text("短视频模式")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.white.opacity(0.9))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Color.black.opacity(0.45))
-                                    .clipShape(Capsule())
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                                .blur(radius: 4)
+                                ProgressView("正在加载播放源…")
+                                    .foregroundColor(.white)
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.top, 8)
-                            Spacer()
                         }
-
-                        // 点击暂停/播放
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture { paused.toggle() }
+                        .contentShape(Rectangle())
+                        .onTapGesture { paused.toggle() }
 
                         if paused {
                             Image(systemName: "play.circle.fill")
                                 .font(.system(size: 64))
                                 .foregroundColor(.white.opacity(0.85))
+                                .allowsHitTesting(false)
                         }
 
-                        // 右侧操作栏
-                        VStack(spacing: 20) {
+                        // 顶部返回与控制（适配灵动岛安全区）
+                        HStack(spacing: 8) {
+                            Button {
+                                store.screen = .detail
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "chevron.left")
+                                    Text("返回")
+                                }
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Color.black.opacity(0.5))
+                                .clipShape(Capsule())
+                            }
+                            Spacer()
+                            Button {
+                                muted.toggle()
+                                store.showToast(muted ? "已静音" : "已开启声音")
+                            } label: {
+                                Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                    .font(.system(size: 14))
+                                    .foregroundColor(.white)
+                                    .frame(width: 34, height: 34)
+                                    .background(Color.black.opacity(0.5))
+                                    .clipShape(Circle())
+                            }
+                            Button {
+                                store.screen = .home
+                            } label: {
+                                Text("首页")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 8)
+                                    .background(Color.black.opacity(0.5))
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, geo.safeAreaInsets.top + 10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .allowsHitTesting(true)
+
+                        // 右侧操作栏（避开底部信息与 Home Indicator）
+                        VStack(spacing: 18) {
                             actionButton(system: liked ? "heart.fill" : "heart",
                                          text: liked ? "已赞" : "点赞",
                                          color: liked ? .pink : .white) {
@@ -97,9 +113,10 @@ struct ShortVideoView: View {
                             }
                         }
                         .padding(.trailing, 14)
+                        .padding(.bottom, geo.safeAreaInsets.bottom + 150)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
 
-                        // 底部信息
+                        // 底部信息（避开 Home Indicator）
                         VStack(alignment: .leading, spacing: 8) {
                             Text("@\(video.author.isEmpty ? "黄果官方" : video.author)")
                                 .font(.system(size: 15, weight: .bold))
@@ -137,12 +154,13 @@ struct ShortVideoView: View {
                             .padding(.top, 4)
                         }
                         .padding(.horizontal, 16)
-                        .padding(.bottom, 24)
+                        .padding(.bottom, geo.safeAreaInsets.bottom + 14)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                         .background(
                             LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
                                 .ignoresSafeArea()
                         )
+                        .allowsHitTesting(false)
                     }
                     .offset(y: offsetY)
                     .gesture(
@@ -178,7 +196,7 @@ struct ShortVideoView: View {
                         .padding(.vertical, 8)
                         .background(Color.black.opacity(0.7))
                         .clipShape(Capsule())
-                        .padding(.top, 60)
+                        .padding(.top, geo.safeAreaInsets.top + 58)
                 }
             }
         }
@@ -195,6 +213,7 @@ struct ShortVideoView: View {
                     .foregroundColor(.white)
             }
         }
+        .allowsHitTesting(true)
     }
 
     private func loadStream(_ vid: String) async {

@@ -11,6 +11,7 @@ struct HGPlayerView: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
+        HGAudio.configure()
         let vc = AVPlayerViewController()
         vc.showsPlaybackControls = showsControls
         vc.updatesNowPlayingInfoCenter = false
@@ -25,7 +26,9 @@ struct HGPlayerView: UIViewControllerRepresentable {
         if context.coordinator.currentURL != url {
             context.coordinator.attach(url: url, to: vc, muted: muted, autoPlay: autoPlay)
         } else {
+            HGAudio.activate()
             vc.player?.isMuted = muted
+            vc.player?.volume = 1.0
             if autoPlay { vc.player?.play() } else { vc.player?.pause() }
         }
     }
@@ -37,8 +40,11 @@ struct HGPlayerView: UIViewControllerRepresentable {
             vc.player?.pause()
             vc.player = nil
             guard let s = url, let u = URL(string: s) else { return }
+            HGAudio.configure()
             let player = AVPlayer(url: u)
             player.isMuted = muted
+            player.volume = 1.0
+            player.appliesMediaSelectionCriteriaAutomatically = true
             vc.player = player
             if autoPlay { player.play() }
         }

@@ -25,6 +25,7 @@ struct DetailView: View {
     }
 
     var body: some View {
+        GeometryReader { geo in
         ZStack(alignment: .top) {
             Color(.systemGroupedBackground).ignoresSafeArea()
 
@@ -196,7 +197,7 @@ struct DetailView: View {
                             }
                         }
                         .padding(14)
-                        .padding(.bottom, 30)
+                        .padding(.bottom, 30 + geo.safeAreaInsets.bottom)
                     }
                 }
             }
@@ -245,7 +246,8 @@ struct DetailView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 8)
+            .padding(.top, geo.safeAreaInsets.top + 8)
+        }
         }
         .navigationBarHidden(true)
         .task(id: "\(video.id)-\(ep)") {

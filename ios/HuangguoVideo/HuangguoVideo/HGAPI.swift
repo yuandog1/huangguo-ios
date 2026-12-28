@@ -3,13 +3,16 @@ import Foundation
 final class HGAPI: ObservableObject {
     static let shared = HGAPI()
 
+    private let customLinesKey = "hg_custom_lines_v2"
+    private let preferredURLKey = "hg_preferred_line_url_v2"
+
     @Published var catalog: HGCatalog = .empty()
     @Published var activeLineIndex: Int = 0
     @Published var statusText: String = "正在连接"
+    @Published var customLines: [HGLine] = []
 
-    var lines: [HGLine] {
-        if !catalog.lines.isEmpty { return catalog.lines }
-        return [
+    var defaultLines: [HGLine] {
+        [
             HGLine(name: "线路 01 · 极速", url: "https://91e8b.ynnaguvm.cc"),
             HGLine(name: "线路 02 · CDN", url: "https://d2f1636icqru0f.cloudfront.net"),
             HGLine(name: "线路 03 · 备用", url: "https://228ae.ywvqegjre.cc"),
@@ -17,9 +20,30 @@ final class HGAPI: ObservableObject {
         ]
     }
 
-    private var preferredLine: Int {
-        get { UserDefaults.standard.integer(forKey: "hg_line_index") }
-        set { UserDefaults.standard.set(newValue, forKey: "hg_line_index") }
+    private func loadCustomLines() -> [HGLine] {
+        let raw = UserDefaults.standard.array(forKey: customLinesKey) as? [[String: String]] ?? []
+        return raw.compactMap { d in
+            guard let name = d["name"], let url = d["url"], Self.normalizeURL(url) != nil else { return nil }
+            return HGLine(name: name, url: url)
+        }
+    }
+
+    private func saveCustomLines() {
+        UserDefaults.standard.set(customLines.map { ["name": $0.name, "url": $0.url] }, forKey: customLinesKey)
+    }
+
+    var hasCustomLines: Bool { !customLines.isEmpty }
+
+    var lines: [HGLine] {
+        let custom = customLines
+        if !custom.isEmpty { return custom }
+        if !catalog.lines.isEmpty { return catalog.lines }
+        return defaultLines
+    }
+
+    private var preferredLineURL: String {
+        get { UserDefaults.standard.string(forKey: preferredURLKey) ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: preferredURLKey) }
     }
 
     private var session: URLSession = {
@@ -34,7 +58,23 @@ final class HGAPI: ObservableObject {
 
     private init() {
         loadLocalCatalog()
-        activeLineIndex = preferredLine
+        customLines = loadCustomLines()
+        if let idx = lines.firstIndex(where: { $0.url == preferredLineURL }) {
+            activeLineIndex = idx
+        } else {
+            activeLineIndex = 0
+            preferredLineURL = lines.first?.url ?? ""
+        }
+    }
+
+    static func normalizeURL(_ raw: String) -> String? {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.isEmpty { return nil }
+        if !s.hasPrefix("http://") && !s.hasPrefix("https://") { s = "https://" + s }
+        guard let u = URL(string: s), let host = u.host, !host.isEmpty else { return nil }
+        let scheme = u.scheme ?? "https"
+        let port = u.port.map { ":\($0)" } ?? ""
+        return "\(scheme)://\(host)\(port)"
     }
 
     func loadLocalCatalog() {
@@ -60,18 +100,107 @@ final class HGAPI: ObservableObject {
 
     private func orderedLines() -> [HGLine] {
         let all = lines
-        guard preferredLine < all.count else { return all }
-        return [all[preferredLine]] + all.enumerated().filter { $0.offset != preferredLine }.map { $0.element }
+        guard let picked = all.firstIndex(where: { $0.url == preferredLineURL }) else { return all }
+        return [all[picked]] + all.enumerated().filter { $0.offset != picked }.map { $0.element }
     }
 
     @MainActor func selectLine(_ index: Int) {
-        preferredLine = index
+        guard index >= 0 && index < lines.count else { return }
+        preferredLineURL = lines[index].url
         activeLineIndex = index
+    }
+
+    @MainActor func addLine(name: String, url: String) -> Bool {
+        guard let base = Self.normalizeURL(url) else { return false }
+        var arr = customLines
+        if arr.contains(where: { $0.url == base }) {
+            selectLine(arr.firstIndex(where: { $0.url == base }) ?? 0)
+            return true
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        arr.append(HGLine(name: trimmed.isEmpty ? "自定义 \(arr.count + 1)" : trimmed, url: base))
+        customLines = arr
+        saveCustomLines()
+        preferredLineURL = base
+        activeLineIndex = lines.firstIndex(where: { $0.url == base }) ?? 0
+        return true
+    }
+
+    @MainActor func removeLine(at index: Int) {
+        guard index >= 0 && index < lines.count else { return }
+        let removed = lines[index]
+        var arr = customLines.filter { $0.url != removed.url }
+        if arr.count == lines.count { return } // 内置线路不允许删除
+        customLines = arr
+        saveCustomLines()
+        if arr.isEmpty {
+            preferredLineURL = catalog.lines.first?.url ?? defaultLines.first?.url ?? ""
+        } else if preferredLineURL == removed.url {
+            preferredLineURL = arr[0].url
+        }
+        activeLineIndex = lines.firstIndex(where: { $0.url == preferredLineURL }) ?? 0
+    }
+
+    @MainActor func resetLines() {
+        UserDefaults.standard.removeObject(forKey: customLinesKey)
+        customLines = []
+        preferredLineURL = ""
+        activeLineIndex = 0
+        statusText = "已恢复内置线路"
+    }
+
+    func testLine(_ line: HGLine) async -> String {
+        guard let url = URL(string: line.url + "/api/feed/recommend") else { return "地址无效" }
+        var req = URLRequest(url: url)
+        req.setValue(line.url + "/", forHTTPHeaderField: "Referer")
+        do {
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return "连接失败" }
+            guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let status = obj["status"] as? Int, status == 1,
+                  let d = obj["data"] as? [String: Any],
+                  let items = d["items"] as? [[String: Any]] else { return "接口异常" }
+            return "可用 · \(items.count) 条推荐"
+        } catch {
+            return "不可达"
+        }
+    }
+
+    @MainActor func syncFromHomePage() async -> Int {
+        guard let url = URL(string: "https://huangguoai.com/go-home/") else { return 0 }
+        let html: String
+        do {
+            let (data, _) = try await session.data(from: url)
+            html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .gbk) ?? ""
+        } catch {
+            return 0
+        }
+        let pattern = #"https?://[A-Za-z0-9._-]+(?::\d+)?"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return 0 }
+        let ns = html as NSString
+        let matches = regex.matches(in: html, range: NSRange(location: 0, length: ns.length))
+        let blocked = ["huangguoai.com", "schema.org", "w3.org", "pic.bnghgs.cn", "bnghgs.cn",
+                       "bustvg.cn", "google.com", "baidu.com", "apple.com", "github.com"]
+        var found: [HGLine] = []
+        for m in matches {
+            let raw = ns.substring(with: m.range)
+            guard let base = Self.normalizeURL(raw) else { continue }
+            let host = (URL(string: base)?.host ?? "").lowercased()
+            if blocked.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { continue }
+            if found.contains(where: { $0.url == base }) { continue }
+            found.append(HGLine(name: "同步线路 \(found.count + 1)", url: base))
+        }
+        guard !found.isEmpty else { return 0 }
+        customLines = Array(found.prefix(10))
+        saveCustomLines()
+        preferredLineURL = customLines[0].url
+        activeLineIndex = 0
+        return customLines.count
     }
 
     @MainActor private func requestJSON(method: String = "GET", path: String, body: [String: Any]? = nil) async -> ([String: Any]?, Int) {
         let ordered = orderedLines()
-        for (idx, line) in ordered.enumerated() {
+        for line in ordered {
             guard let url = URL(string: line.url + path) else { continue }
             var req = URLRequest(url: url)
             req.httpMethod = method
@@ -87,9 +216,9 @@ final class HGAPI: ObservableObject {
                 guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { continue }
                 guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let status = obj["status"] as? Int, status == 1 else { continue }
-                let globalIndex = lines.firstIndex(where: { $0.url == line.url }) ?? idx
-                if globalIndex != preferredLine {
-                    preferredLine = globalIndex
+                let globalIndex = lines.firstIndex(where: { $0.url == line.url }) ?? 0
+                if line.url != preferredLineURL {
+                    preferredLineURL = line.url
                     activeLineIndex = globalIndex
                 }
                 return (obj, globalIndex)

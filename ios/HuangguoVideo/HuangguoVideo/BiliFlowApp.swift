@@ -4,6 +4,10 @@ import SwiftUI
 struct HuangguoVideoApp: App {
     @StateObject private var store = AppStore()
 
+    init() {
+        HGAudio.configure()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView(store: store)

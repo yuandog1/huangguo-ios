@@ -3,7 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @ObservedObject var store: AppStore
     @ObservedObject var api = HGAPI.shared
-    @State private var showingLines = false
+    @State private var showingSources = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -11,90 +11,96 @@ struct HomeView: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            ZStack(alignment: .top) {
-                Color(.systemGroupedBackground).ignoresSafeArea()
+        GeometryReader { geo in
+            NavigationStack {
+                ZStack(alignment: .top) {
+                    Color(.systemGroupedBackground).ignoresSafeArea()
 
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVGrid(columns: columns, spacing: 18) {
-                        ForEach(store.currentFeed) { video in
-                            VideoCard(video: video)
-                                .onTapGesture { store.openDetail(video) }
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .padding(.bottom, 30)
-                }
-                .refreshable { await store.refreshCurrent() }
-
-                // 顶部固定分类栏
-                VStack(spacing: 0) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "play.rectangle.fill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 32, height: 32)
-                            .background(LinearGradient(colors: [.pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
-                        Text("黄果短剧")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(.primary)
-                        Spacer()
-                        Button {
-                            showingLines = true
-                        } label: {
-                            HStack(spacing: 4) {
-                                Circle().fill(Color.green).frame(width: 7, height: 7)
-                                Text("线路 \(api.activeLineIndex + 1)")
-                                    .font(.system(size: 12, weight: .medium))
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color(.systemBackground))
-                            .clipShape(Capsule())
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 8)
-                    .padding(.bottom, 10)
-                    .background(Color(.systemBackground).opacity(0.96))
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(store.categories) { cat in
-                                Button {
-                                    Task { await store.loadFeed(cat.key) }
-                                } label: {
-                                    Text(cat.name)
-                                        .font(.system(size: 14, weight: store.selectedCategory == cat.key ? .semibold : .regular))
-                                        .foregroundColor(store.selectedCategory == cat.key ? .white : .primary)
-                                        .padding(.horizontal, 15)
-                                        .padding(.vertical, 7)
-                                        .background(store.selectedCategory == cat.key ? Color.pink : Color(.systemBackground))
-                                        .clipShape(Capsule())
-                                        .overlay(
-                                            Capsule().stroke(store.selectedCategory == cat.key ? Color.clear : Color(.separator), lineWidth: 0.6)
-                                        )
-                                }
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVGrid(columns: columns, spacing: 18) {
+                            ForEach(store.currentFeed) { video in
+                                VideoCard(video: video)
+                                    .onTapGesture { store.openDetail(video) }
                             }
                         }
                         .padding(.horizontal, 12)
-                        .padding(.bottom, 9)
+                        .padding(.top, 12)
+                        .padding(.bottom, 24 + geo.safeAreaInsets.bottom)
                     }
-                    .background(Color(.systemBackground).opacity(0.96))
-                    .shadow(color: Color.black.opacity(0.04), radius: 4, y: 2)
-                }
-                .ignoresSafeArea(edges: .top)
+                    .refreshable { await store.refreshCurrent() }
 
-                if store.isLoading && store.currentFeed.isEmpty {
-                    ProgressView("正在加载推荐流…")
-                        .padding(.top, 180)
+                    if store.isLoading && store.currentFeed.isEmpty {
+                        ProgressView("正在加载推荐流…")
+                            .padding(.top, 180)
+                    }
                 }
-            }
-            .navigationBarHidden(true)
-            .sheet(isPresented: $showingLines) {
-                LinePickerView(api: api)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "play.rectangle.fill")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(width: 32, height: 32)
+                                .background(LinearGradient(colors: [.pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
+                            Text("黄果短剧")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Button {
+                                showingSources = true
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Circle().fill(Color.green).frame(width: 7, height: 7)
+                                    Text("视频源")
+                                        .font(.system(size: 12, weight: .medium))
+                                    Text("\(api.activeLineIndex + 1)")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(.pink)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(Color(.systemBackground))
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.6))
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 8)
+                        .padding(.bottom, 10)
+                        .background(Color(.systemBackground).opacity(0.96))
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(store.categories) { cat in
+                                    Button {
+                                        Task { await store.loadFeed(cat.key) }
+                                    } label: {
+                                        Text(cat.name)
+                                            .font(.system(size: 14, weight: store.selectedCategory == cat.key ? .semibold : .regular))
+                                            .foregroundColor(store.selectedCategory == cat.key ? .white : .primary)
+                                            .padding(.horizontal, 15)
+                                            .padding(.vertical, 7)
+                                            .background(store.selectedCategory == cat.key ? Color.pink : Color(.systemBackground))
+                                            .clipShape(Capsule())
+                                            .overlay(
+                                                Capsule().stroke(store.selectedCategory == cat.key ? Color.clear : Color(.separator), lineWidth: 0.6)
+                                            )
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 9)
+                        }
+                        .background(Color(.systemBackground).opacity(0.96))
+                        .shadow(color: Color.black.opacity(0.04), radius: 4, y: 2)
+                    }
+                    .background(Color(.systemBackground).ignoresSafeArea(edges: .top))
+                }
+                .navigationBarHidden(true)
+                .sheet(isPresented: $showingSources) {
+                    SourceSettingsView(api: api)
+                }
             }
         }
     }
@@ -170,50 +176,5 @@ struct VideoCard: View {
         .background(Color(.systemBackground))
         .cornerRadius(12)
         .shadow(color: Color.black.opacity(0.05), radius: 3, y: 1)
-    }
-}
-
-struct LinePickerView: View {
-    @ObservedObject var api: HGAPI
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("发布页可用线路（自动切换）") {
-                    ForEach(Array(api.lines.enumerated()), id: \.element.id) { idx, line in
-                        Button {
-                            api.selectLine(idx)
-                            dismiss()
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(line.name).font(.system(size: 15, weight: .medium))
-                                    Text(line.url).font(.system(size: 11)).foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                if api.activeLineIndex == idx {
-                                    Image(systemName: "checkmark.circle.fill").foregroundColor(.pink)
-                                }
-                            }
-                        }
-                        .foregroundColor(.primary)
-                    }
-                }
-                Section {
-                    Text("数据源：\(api.catalog.source.isEmpty ? "黄果短剧公开接口" : api.catalog.source)")
-                    Text("目录快照：\(api.catalog.crawledAt)")
-                } footer: {
-                    Text("某条线路失效时，App 会自动尝试下一条可用线路。")
-                }
-            }
-            .navigationTitle("线路选择")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完成") { dismiss() }
-                }
-            }
-        }
     }
 }

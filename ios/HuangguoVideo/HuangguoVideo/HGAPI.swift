@@ -171,7 +171,7 @@ final class HGAPI: ObservableObject {
         let html: String
         do {
             let (data, _) = try await session.data(from: url)
-            html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .gbk) ?? ""
+            html = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
         } catch {
             return 0
         }

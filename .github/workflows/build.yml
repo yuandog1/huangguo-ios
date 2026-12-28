@@ -21,6 +21,9 @@ jobs:
           - runner: macos-latest
     runs-on: ${{ matrix.runner }}
     env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_UPGRADE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
       P12_BASE64: ${{ secrets.SIGNING_P12 }}
       P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
       PROFILE_BASE64: ${{ secrets.SIGNING_PROVISION_PROFILE }}

@@ -11,8 +11,11 @@ enum HGAudio {
             forName: AVAudioSession.interruptionNotification,
             object: nil,
             queue: .main
-        ) { _ in
-            activate()
+        ) { note in
+            guard let info = note.userInfo,
+                  let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            if type == .ended { activate() }
         }
         NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification,
@@ -26,8 +29,8 @@ enum HGAudio {
     static func activate() {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playback, mode: .moviePlayback, options: [.duckOthers, .allowBluetooth])
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            try session.setCategory(.playback, mode: .moviePlayback, options: [])
+            try session.setActive(true)
         } catch {
             try? session.setCategory(.playback)
             try? session.setActive(true)

@@ -29,7 +29,7 @@ targets:
       - path: HuangguoVideo
         type: group
         excludes:
-          - HuangguoVideo/Assets/catalog.json
+          - Assets/catalog.json
       - path: HuangguoVideo/Assets/catalog.json
         type: file
         buildPhase: resources

@@ -45,7 +45,7 @@ jobs:
             build
           mkdir -p build-unsigned/Payload
           cp -R build-device/Build/Products/Release-iphoneos/HuangguoVideo.app build-unsigned/Payload/
-          zip -qry HuangguoVideo-unsigned.ipa build-unsigned/Payload
+          (cd build-unsigned && zip -qry ../HuangguoVideo-unsigned.ipa Payload)
           file build-unsigned/Payload/HuangguoVideo.app/HuangguoVideo
           ls -lh HuangguoVideo-unsigned.ipa
 
@@ -62,7 +62,7 @@ jobs:
             build
           mkdir -p build-sim-payload/Payload
           cp -R build-sim/Build/Products/Release-iphonesimulator/HuangguoVideo.app build-sim-payload/Payload/
-          zip -qry HuangguoVideo-simulator.ipa build-sim-payload/Payload
+          (cd build-sim-payload && zip -qry ../HuangguoVideo-simulator.ipa Payload)
           ls -lh HuangguoVideo-simulator.ipa
 
       - name: Build ad-hoc device IPA (when signing secrets are configured)
